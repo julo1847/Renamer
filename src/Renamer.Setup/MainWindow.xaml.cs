@@ -60,7 +60,15 @@ public partial class MainWindow : Window
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
         };
         if (dialog.ShowDialog() == true)
-            InstallPathBox.Text = Path.Combine(dialog.FolderName, "Renamer");
+            InstallPathBox.Text = BuildInstallTargetPath(dialog.FolderName);
+    }
+
+    public static string BuildInstallTargetPath(string selectedFolder)
+    {
+        string clean = selectedFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (Path.GetFileName(clean).Equals("Renamer", StringComparison.OrdinalIgnoreCase))
+            return clean;
+        return Path.Combine(clean, "Renamer");
     }
 
     private async void Install_Click(object sender, RoutedEventArgs e)

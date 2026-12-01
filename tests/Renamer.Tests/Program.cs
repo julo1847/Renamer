@@ -102,6 +102,15 @@ internal static class Program
             items = MakeItems();
             svc.RecomputeInPlaceTargets(items, new RenameOptions { Style = RenamePatternStyle.CleanOriginalName });
             AssertTrue(items[1].ProposedFileName == "ma_photo_ete.jpg", items[1].ProposedFileName);
+
+            items = MakeItems();
+            svc.RecomputeInPlaceTargets(items, new RenameOptions { Style = RenamePatternStyle.PrefixCounter, Prefix = new string('a', 200) });
+            AssertTrue(items[0].ProposedFileName.Length <= 130, $"Nom trop long : {items[0].ProposedFileName.Length}");
+
+            string androidPhoto = Path.Combine(dir, "IMG20240715123045.jpg");
+            File.WriteAllText(androidPhoto, "3");
+            var (dt, dtSrc) = svc.ExtractMediaDate(androidPhoto);
+            AssertTrue(dt == new DateTime(2024, 7, 15) && dtSrc == "Nom fichier", $"Date Android inattendue: {dt:yyyy-MM-dd} ({dtSrc})");
         }
         finally
         {
@@ -208,6 +217,13 @@ internal static class Program
         AssertTrue(ai.CleanAiResponseToSlug("<think>ok</think>\nVoici une photo de Pêche au Poisson.jpg") == "peche-poisson", "Échec peche-poisson");
         AssertTrue(ai.CleanAiResponseToSlug("```un pigeon dans la foret```") == "pigeon-foret", "Échec pigeon-foret");
         AssertTrue(ai.CleanAiResponseToSlug("chasse") == "chasse", "Échec mot unique");
+
+        using (var d1 = System.Text.Json.JsonDocument.Parse("""{"choices":[{"message":{"content":"peche"}}]}"""))
+            AssertTrue(LocalAiService.ExtractContentFromChatResponse(d1.RootElement) == "peche", "Extraction JSON content");
+        using (var d2 = System.Text.Json.JsonDocument.Parse("""{"choices":[{"message":{"content":null,"reasoning_content":"foret"}}]}"""))
+            AssertTrue(LocalAiService.ExtractContentFromChatResponse(d2.RootElement) == "foret", "Fallback reasoning_content");
+        using (var d3 = System.Text.Json.JsonDocument.Parse("""{"choices":[]}"""))
+            AssertTrue(LocalAiService.ExtractContentFromChatResponse(d3.RootElement) == string.Empty, "Tableau choices vide géré");
 
         AssertTrue(LocalAiService.Presets.Count == 4, $"4 presets attendus, obtenu {LocalAiService.Presets.Count}");
         AssertTrue(LocalAiService.Presets.Select(p => p.MmprojFile).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 4, "Collision mmproj détectée entre modèles");
@@ -470,9 +486,13 @@ internal static class Program
             app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 
             AssertTrue(vm.MediaItems.Count == 1 && vm.ReadyCount == 1, "Media scan UI incorrect");
+            AssertTrue(vm.IsIdle, "IsIdle doit être vrai au repos");
             AssertTrue(win.Title.Contains("Renamer", StringComparison.Ordinal), $"Titre incorrect: {win.Title}");
             AssertTrue(vm.UpdateButtonLabel.Contains("MAJ", StringComparison.Ordinal), $"Bouton MAJ attendu: {vm.UpdateButtonLabel}");
             AssertTrue(captured is null, $"Exception UI détectée : {captured?.Message}");
+
+            AssertTrue(SetupMainWindow.BuildInstallTargetPath(@"C:\Apps\Renamer") == @"C:\Apps\Renamer", "Ne doit pas doubler \\Renamer\\Renamer");
+            AssertTrue(SetupMainWindow.BuildInstallTargetPath(@"C:\Apps") == @"C:\Apps\Renamer", "Doit ajouter \\Renamer");
 
             var setupWin = new SetupMainWindow();
             try

@@ -258,9 +258,12 @@ public sealed partial class NamingService
         string label = SanitizeSlug(item.CustomLabel, options.Separator, options.LowercaseOnly, options.StripAccents);
 
         if (!string.IsNullOrEmpty(label))
-            return string.IsNullOrEmpty(cleaned) ? label : $"{cleaned}{options.Separator}{label}";
+        {
+            string combined = string.IsNullOrEmpty(cleaned) ? label : $"{cleaned}{options.Separator}{label}";
+            return TruncateStem(combined, 120);
+        }
 
-        return string.IsNullOrEmpty(cleaned) ? "media" : cleaned;
+        return TruncateStem(string.IsNullOrEmpty(cleaned) ? "media" : cleaned, 120);
     }
 
     private string BuildPatternStem(MediaItem item, RenameOptions options)
@@ -291,9 +294,17 @@ public sealed partial class NamingService
                 break;
         }
 
-        return string.Join(options.Separator, parts);
+        return TruncateStem(string.Join(options.Separator, parts), 120);
     }
 
-    [GeneratedRegex(@"(?<y>20\d{2})[-_]?(?<m>0[1-9]|1[0-2])[-_]?(?<d>0[1-9]|[12]\d|3[01])", RegexOptions.CultureInvariant)]
+    private static string TruncateStem(string stem, int maxLength)
+    {
+        if (stem.Length <= maxLength)
+            return stem;
+        string cut = stem[..maxLength].TrimEnd('_', '-');
+        return string.IsNullOrEmpty(cut) ? stem[..maxLength] : cut;
+    }
+
+    [GeneratedRegex(@"(?<!\d)(?<y>20\d{2})[-_]?(?<m>0[1-9]|1[0-2])[-_]?(?<d>0[1-9]|[12]\d|3[01])", RegexOptions.CultureInvariant)]
     private static partial Regex FilenameDateRegex();
 }

@@ -47,6 +47,8 @@ public sealed partial class LocalAiService : IDisposable
     private string? _loadedPresetId;
     private bool _disposed;
 
+    public bool IsServerRunning => _serverProcess is { HasExited: false } && _activePort > 0;
+
     public static string SidecarAiDirectory
     {
         get
@@ -187,14 +189,38 @@ public sealed partial class LocalAiService : IDisposable
         using var response = await _inferenceClient.PostAsJsonAsync(url, payload, ct);
         response.EnsureSuccessStatusCode();
 
-        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        string raw = doc.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString() ?? string.Empty;
+        await using var respStream = await response.Content.ReadAsStreamAsync(ct);
+        using var doc = await JsonDocument.ParseAsync(respStream, cancellationToken: ct);
+        string raw = ExtractContentFromChatResponse(doc.RootElement);
 
         return CleanAiResponseToSlug(raw);
+    }
+
+    public static string ExtractContentFromChatResponse(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("choices", out JsonElement choices) ||
+            choices.ValueKind != JsonValueKind.Array ||
+            choices.GetArrayLength() == 0)
+        {
+            return string.Empty;
+        }
+
+        JsonElement first = choices[0];
+        if (!first.TryGetProperty("message", out JsonElement msg) || msg.ValueKind != JsonValueKind.Object)
+            return string.Empty;
+
+        if (msg.TryGetProperty("content", out JsonElement contentEl) && contentEl.ValueKind == JsonValueKind.String)
+        {
+            string? text = contentEl.GetString();
+            if (!string.IsNullOrWhiteSpace(text))
+                return text;
+        }
+
+        if (msg.TryGetProperty("reasoning_content", out JsonElement reasoningEl) && reasoningEl.ValueKind == JsonValueKind.String)
+            return reasoningEl.GetString() ?? string.Empty;
+
+        return string.Empty;
     }
 
     public string CleanAiResponseToSlug(string rawResponse)

@@ -8,6 +8,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Renamer.Models;
+using Renamer.Services;
 
 namespace Renamer.Converters;
 
@@ -120,7 +121,7 @@ public sealed class NonLockingImageConverter : IValueConverter
         }
         catch
         {
-            return null;
+            return new ShellThumbnailService().GetThumbnail(path, MediaKind.Photo, 720);
         }
     }
 

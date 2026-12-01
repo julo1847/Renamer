@@ -65,20 +65,20 @@ public static class AiModelCatalog
             ApproxSizeMb: 520),
         new AiModelPreset(
             Id: "qwen3.5-4b",
-            DisplayName: "Qwen3.5 4B (3,4 Go)",
+            DisplayName: "Qwen3.5 4B (3,3 Go)",
             ModelFile: "Qwen3.5-4B-Q4_K_M.gguf",
             ModelUrl: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
             MmprojFile: "mmproj-Qwen3.5-4B-F16.gguf",
             MmprojUrl: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
-            ApproxSizeMb: 3410),
+            ApproxSizeMb: 3260),
         new AiModelPreset(
             Id: "qwen3.5-9b",
-            DisplayName: "Qwen3.5 9B (6,6 Go)",
+            DisplayName: "Qwen3.5 9B (6,3 Go)",
             ModelFile: "Qwen3.5-9B-Q4_K_M.gguf",
             ModelUrl: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
             MmprojFile: "mmproj-Qwen3.5-9B-F16.gguf",
             MmprojUrl: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-F16.gguf",
-            ApproxSizeMb: 6600)
+            ApproxSizeMb: 6300)
     ];
 
     public static PcHardwareProfile DetectHardwareProfile()

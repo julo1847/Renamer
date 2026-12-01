@@ -153,6 +153,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ? new Uri(item.SourcePath)
         : null;
 
+    public bool IsIdle => !IsBusy;
+
     public bool IsBusy
     {
         get => _isBusy;
@@ -160,6 +162,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _isBusy, value))
             {
+                OnPropertyChanged(nameof(IsIdle));
                 OnPropertyChanged(nameof(CanRollback));
                 RaiseCommandStates();
             }
@@ -601,6 +604,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             int done = 0;
             int updated = 0;
+            int itemErrors = 0;
             ProgressMax = targets.Count;
             ProgressValue = 0;
 
@@ -615,21 +619,41 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     StatusMessage = $"IA ({done}/{targets.Count}) : {item.OriginalFileName}";
                 });
 
-                string slug = await _ai.DescribeMediaAsSlugAsync(item, AiCategoriesHint, ct);
-                if (!string.IsNullOrEmpty(slug))
+                try
                 {
-                    updated++;
+                    string slug = await _ai.DescribeMediaAsSlugAsync(item, AiCategoriesHint, ct);
+                    if (!string.IsNullOrEmpty(slug))
+                    {
+                        updated++;
+                        RunOnUi(() =>
+                        {
+                            item.CustomLabel = slug;
+                            SelectedMediaItem = item;
+                        });
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    itemErrors++;
                     RunOnUi(() =>
                     {
-                        item.CustomLabel = slug;
-                        SelectedMediaItem = item;
+                        item.Status = MediaItemStatus.Error;
+                        item.StatusDetail = ex.Message;
                     });
+                    if (!_ai.IsServerRunning)
+                        throw new InvalidOperationException("Le moteur IA s'est arrêté.");
                 }
 
                 RunOnUi(() => ProgressValue = done);
             }
 
-            RunOnUi(() => StatusMessage = $"IA terminée : {updated}/{targets.Count} fichier(s) décrit(s). Clique sur Renommer pour valider.");
+            RunOnUi(() => StatusMessage = itemErrors == 0
+                ? $"IA : {updated}/{targets.Count} analysé(s)."
+                : $"IA : {updated}/{targets.Count} analysé(s), {itemErrors} erreur(s).");
         }
         catch (OperationCanceledException)
         {
@@ -670,6 +694,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Application.Current?.Shutdown(0);
     }
 
+    private CancellationToken ResetUpdateToken()
+    {
+        var fresh = new CancellationTokenSource();
+        CancellationTokenSource? previous = Interlocked.Exchange(ref _updateCts, fresh);
+        if (previous is not null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+        return fresh.Token;
+    }
+
     public async Task CheckForUpdatesSilentlyAsync()
     {
         if (_disposed)
@@ -677,14 +713,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         GitHubUpdateService.CleanupStaleUpdateArtifacts(Path.GetDirectoryName(Environment.ProcessPath));
 
-        _updateCts?.Cancel();
-        _updateCts?.Dispose();
-        _updateCts = new CancellationTokenSource();
+        CancellationToken ct = ResetUpdateToken();
 
         try
         {
-            ReleaseCheckResult result = await GitHubUpdateService.CheckLatestReleaseAsync(_updateClient, _updateCts.Token);
-            if (_disposed || result.Release is null)
+            ReleaseCheckResult result = await GitHubUpdateService.CheckLatestReleaseAsync(_updateClient, ct);
+            if (_disposed || ct.IsCancellationRequested || result.Release is null)
                 return;
 
             if (GitHubUpdateService.IsNewerVersion(result.Release.Version, GitHubUpdateService.CurrentAppVersion))
@@ -710,10 +744,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (IsBusy || _disposed)
             return;
 
-        _updateCts?.Cancel();
-        _updateCts?.Dispose();
-        _updateCts = new CancellationTokenSource();
-        CancellationToken ct = _updateCts.Token;
+        CancellationToken ct = ResetUpdateToken();
 
         try
         {
