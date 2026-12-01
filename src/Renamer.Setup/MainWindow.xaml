@@ -26,7 +26,6 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Installation — Renamer" Foreground="White" FontSize="18" FontWeight="Bold" />
-                    <TextBlock x:Name="HeaderSubtitle" Text="Renommeur photos &amp; vidéos + IA vision locale" Foreground="#D4DEC1" FontSize="12" />
                 </StackPanel>
             </StackPanel>
         </Border>
@@ -45,7 +44,7 @@
                     <Button x:Name="BrowseButton" Grid.Column="2" Content="Parcourir..." Click="Browse_Click" Style="{StaticResource SecondaryButton}" />
                 </Grid>
 
-                <TextBlock Text="Modèle IA local à installer (détection auto selon ton PC)" FontWeight="SemiBold" Foreground="{StaticResource ThemeCharcoal}" Margin="0,0,0,6" />
+                <TextBlock Text="Modèle IA" FontWeight="SemiBold" Foreground="{StaticResource ThemeCharcoal}" Margin="0,0,0,6" />
                 <ComboBox x:Name="AiPresetCombo"
                           DisplayMemberPath="DisplayName"
                           Padding="8,6"
@@ -53,7 +52,7 @@
                           BorderBrush="{StaticResource ThemeBorder}"
                           ToolTip="{Binding SelectedItem.DisplayName, RelativeSource={RelativeSource Self}}" />
                 <TextBlock x:Name="HardwareSummaryText"
-                           Text="Détection du PC en cours..."
+                           Text="Détection PC..."
                            Foreground="#4A6114"
                            FontSize="11.5"
                            FontWeight="Medium"
@@ -61,18 +60,12 @@
                            TextTrimming="CharacterEllipsis" />
 
                 <TextBlock Text="Options" FontWeight="SemiBold" Foreground="{StaticResource ThemeCharcoal}" Margin="0,0,0,6" />
-                <CheckBox x:Name="DesktopShortcutBox" Content="Créer un raccourci sur le Bureau" IsChecked="True" Margin="0,0,0,5" />
-                <CheckBox x:Name="StartMenuShortcutBox" Content="Créer un raccourci dans le Menu Démarrer" IsChecked="True" Margin="0,0,0,5" />
-                <CheckBox x:Name="LaunchAfterBox" Content="Lancer Renamer une fois terminé" IsChecked="True" Margin="0,0,0,14" />
+                <CheckBox x:Name="DesktopShortcutBox" Content="Raccourci Bureau" IsChecked="True" Margin="0,0,0,5" />
+                <CheckBox x:Name="StartMenuShortcutBox" Content="Raccourci Menu Démarrer" IsChecked="True" Margin="0,0,0,5" />
+                <CheckBox x:Name="LaunchAfterBox" Content="Lancer après installation" IsChecked="True" Margin="0,0,0,14" />
 
                 <ProgressBar x:Name="InstallProgress" Height="16" Minimum="0" Maximum="100" Value="0" Foreground="{StaticResource ThemeGreen}" Margin="0,0,0,8" />
-                <TextBlock x:Name="StatusText" Text="Prêt à installer." Foreground="{StaticResource ThemeTextMuted}" TextTrimming="CharacterEllipsis" />
-
-                <Border Background="{StaticResource ThemeGreenTint}" BorderBrush="{StaticResource ThemeGreen}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,12,0,0">
-                    <TextBlock x:Name="InfoBannerText"
-                               Text="Renamer récupère automatiquement sa dernière version sur github.com/julo1847/Renamer (avec version intégrée si hors-ligne). Dans l'app, « Supprimer l'app + modèles » efface tout sans laisser de traces."
-                               Foreground="#4A6114" FontSize="11.5" TextWrapping="Wrap" />
-                </Border>
+                <TextBlock x:Name="StatusText" Text="Prêt." Foreground="{StaticResource ThemeTextMuted}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Border>
 

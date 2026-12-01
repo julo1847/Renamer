@@ -15,7 +15,7 @@ public partial class MainWindow : Window
 {
     public static readonly AiModelPreset NoAiPreset = new(
         Id: "none",
-        DisplayName: "Ne pas télécharger d'IA maintenant (installer l'app seule, choix plus tard)",
+        DisplayName: "Sans IA (plus tard)",
         ModelFile: string.Empty,
         ModelUrl: string.Empty,
         MmprojFile: string.Empty,
@@ -40,18 +40,11 @@ public partial class MainWindow : Window
         _aiChoices = [.. displayPresets, NoAiPreset];
         AiPresetCombo.ItemsSource = _aiChoices;
         AiPresetCombo.SelectedItem = recommended;
-        HardwareSummaryText.Text = $"PC détecté : {hw.SummaryLabel} → {recommended.DisplayName.Split('•')[0].Trim()} recommandé";
+        HardwareSummaryText.Text = hw.SummaryLabel;
 
         string setupExe = Environment.ProcessPath ?? string.Empty;
         _hasAiBundle = PayloadReader.HasEmbeddedAiPayload(setupExe);
-        if (_hasAiBundle)
-        {
-            StatusText.Text = "Prêt à installer hors-ligne (ou autre modèle au choix).";
-        }
-        else
-        {
-            StatusText.Text = "Prêt à installer avec le modèle adapté à ce PC.";
-        }
+        StatusText.Text = _hasAiBundle ? "Prêt (hors-ligne)." : "Prêt.";
 
         Closed += (_, _) => _downloadClient.Dispose();
     }
@@ -133,7 +126,7 @@ public partial class MainWindow : Window
                 startMenu: StartMenuShortcutBox.IsChecked == true);
 
             InstallProgress.Value = 100;
-            StatusText.Text = $"Installation terminée avec succès ({installedVersionLabel}) !";
+            StatusText.Text = $"Installé ({installedVersionLabel}).";
             _installed = true;
             InstallButton.Content = "Terminer";
             InstallButton.IsEnabled = true;
@@ -160,7 +153,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"Erreur pendant l'installation :\n{ex.Message}\n\nSi le PC n'a pas internet, sélectionne « Ne pas télécharger d'IA maintenant ».",
+                $"Erreur :\n{ex.Message}",
                 "Erreur",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -207,7 +200,7 @@ public partial class MainWindow : Window
         ReleaseAssetInfo? remoteRelease = null;
         if (!offlineOnly)
         {
-            progress?.Report((5, "Vérification de la dernière version sur GitHub..."));
+            progress?.Report((5, "Vérification..."));
             ReleaseCheckResult check = await GitHubUpdateService.CheckLatestReleaseAsync(downloadClient, ct);
             if (check.Release is { } rel &&
                 (!hasEmbeddedPayload || alwaysPreferRemote || GitHubUpdateService.IsNewerVersion(rel.Version, GitHubUpdateService.CurrentAppVersion)))

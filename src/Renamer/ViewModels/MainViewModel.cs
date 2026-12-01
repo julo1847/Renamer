@@ -32,7 +32,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _isBusy;
     private int _progressValue;
     private int _progressMax = 100;
-    private string _statusMessage = "Choisis ou glisse un dossier pour renommer ses photos et vidéos.";
+    private string _statusMessage = "Prêt.";
     private RenameBatchManifest? _lastManifest;
     private ReleaseAssetInfo? _availableRelease;
     private CancellationTokenSource? _scanCts;
@@ -52,7 +52,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             new RenameStyleOption(RenamePatternStyle.DatePrefixCounter, "Date + mot + 001"),
             new RenameStyleOption(RenamePatternStyle.PrefixDateCounter, "Mot + date + 001"),
             new RenameStyleOption(RenamePatternStyle.PrefixCounter, "Mot + 001"),
-            new RenameStyleOption(RenamePatternStyle.CleanOriginalName, "Nettoyer les noms actuels")
+            new RenameStyleOption(RenamePatternStyle.CleanOriginalName, "Nettoyer les noms")
         ];
         _aiPresets = AiModelCatalog.BuildDisplayPresetsForCurrentPc().Items;
         _selectedStyleOption = StyleOptions[0];
@@ -196,8 +196,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public bool HasAvailableUpdate => _availableRelease is not null;
     public string UpdateButtonLabel => _availableRelease is not null
-        ? $"Mettre à jour → {_availableRelease.TagName}"
-        : $"MAJ (v{GitHubUpdateService.CurrentAppVersion.ToString(3)})";
+        ? $"MAJ → {_availableRelease.TagName}"
+        : $"MAJ v{GitHubUpdateService.CurrentAppVersion.ToString(3)}";
 
     public RelayCommand BrowseFolderCommand { get; }
     public RelayCommand ScanFolderCommand { get; }
@@ -239,7 +239,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Choisir le dossier contenant les photos et vidéos à renommer",
+            Title = "Dossier à renommer",
             InitialDirectory = Directory.Exists(SelectedFolder)
                 ? SelectedFolder
                 : Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
@@ -265,7 +265,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IsBusy = true;
         MediaItems.Clear();
         SelectedMediaItem = null;
-        StatusMessage = "Lecture du dossier...";
+        StatusMessage = "Scan...";
 
         try
         {
@@ -338,8 +338,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 SelectedMediaItem = MediaItems.FirstOrDefault();
 
                 StatusMessage = MediaItems.Count == 0
-                    ? "Aucune photo ou vidéo trouvée dans ce dossier."
-                    : $"{MediaItems.Count} fichier(s) trouvé(s) — {ReadyCount} prêt(s) à renommer.";
+                    ? "Aucun média trouvé."
+                    : $"{MediaItems.Count} fichier(s) ({ReadyCount} prêt(s))";
             });
 
             if (scanned.Count > 0)
@@ -486,8 +486,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(SelectedVideoUri));
 
                 StatusMessage = errors.Count == 0
-                    ? $"Terminé : {manifest.Records.Count} fichier(s) renommé(s) dans le dossier."
-                    : $"Terminé avec {manifest.Records.Count} renommé(s) et {errors.Count} erreur(s).";
+                    ? $"{manifest.Records.Count} renommé(s)."
+                    : $"{manifest.Records.Count} renommé(s), {errors.Count} erreur(s).";
             });
         }
         catch (OperationCanceledException)
@@ -528,8 +528,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(SelectedVideoUri));
 
                 StatusMessage = errors.Count == 0
-                    ? $"Annulé : {reverted} fichier(s) remis à leur nom d'origine."
-                    : $"Annulation partielle ({reverted} restaurés, {errors.Count} erreur(s)).";
+                    ? $"{reverted} rétabli(s)."
+                    : $"{reverted} rétabli(s), {errors.Count} erreur(s).";
             });
         }
         catch (Exception ex)
@@ -557,8 +557,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             string targetAiDir = LocalAiService.ResolveActiveAiDirectory(SelectedAiPreset);
             var confirm = MessageBox.Show(
-                $"Pour analyser tes images localement hors-ligne, Renamer doit télécharger une fois :\n\n• {SelectedAiPreset.DisplayName}\n• Emplacement : {targetAiDir}\n\nLancer le téléchargement ?",
-                "Installer l'IA locale",
+                $"Télécharger « {SelectedAiPreset.DisplayName} » ?\n\nDossier : {targetAiDir}",
+                "IA locale",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes)
@@ -612,7 +612,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     ProgressMax = targets.Count;
                     ProgressValue = done - 1;
-                    StatusMessage = $"IA regarde ({done}/{targets.Count}) : {item.OriginalFileName}";
+                    StatusMessage = $"IA ({done}/{targets.Count}) : {item.OriginalFileName}";
                 });
 
                 string slug = await _ai.DescribeMediaAsSlugAsync(item, AiCategoriesHint, ct);
@@ -653,14 +653,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void UninstallCompletely()
     {
         var confirm = MessageBox.Show(
-            "Supprimer complètement « Renamer » de cet ordinateur ?\n\n" +
-            "Cela va effacer sans laisser de traces :\n" +
-            "• L'application (Renamer.exe) et son dossier d'installation\n" +
-            "• Tous les modèles IA et le moteur llama.cpp\n" +
-            "• Les raccourcis Bureau et Menu Démarrer\n" +
-            "• Les fichiers temporaires (.net / AppData)\n\n" +
-            "Tes photos et vidéos personnelles ne seront jamais touchées.",
-            "Désinstaller Renamer",
+            "Supprimer Renamer, ses modèles IA et ses raccourcis ?\n(Tes photos et vidéos ne sont pas touchées.)",
+            "Tout supprimer",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
 
@@ -701,7 +695,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     OnPropertyChanged(nameof(HasAvailableUpdate));
                     OnPropertyChanged(nameof(UpdateButtonLabel));
                     if (!IsBusy && MediaItems.Count == 0)
-                        StatusMessage = $"Mise à jour {result.Release.TagName} disponible sur GitHub !";
+                        StatusMessage = $"MAJ {result.Release.TagName} disponible.";
                 });
             }
         }
@@ -728,7 +722,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 IsBusy = true;
                 ProgressMax = 100;
                 ProgressValue = 15;
-                StatusMessage = $"Recherche de mise à jour sur {GitHubUpdateService.RepoOwner}/{GitHubUpdateService.RepoName}...";
+                StatusMessage = "Vérification MAJ...";
 
                 ReleaseCheckResult result = await GitHubUpdateService.CheckLatestReleaseAsync(_updateClient, ct);
                 IsBusy = false;
@@ -736,19 +730,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 if (!result.NetworkReachable)
                 {
-                    StatusMessage = "Impossible de joindre GitHub (hors-ligne ?).";
+                    StatusMessage = "Hors-ligne.";
                     return;
                 }
 
                 if (result.Release is null)
                 {
-                    StatusMessage = $"Aucune release publiée sur {GitHubUpdateService.RepoOwner}/{GitHubUpdateService.RepoName} (v{GitHubUpdateService.CurrentAppVersion.ToString(3)}).";
+                    StatusMessage = "Aucune release en ligne.";
                     return;
                 }
 
                 if (!GitHubUpdateService.IsNewerVersion(result.Release.Version, GitHubUpdateService.CurrentAppVersion))
                 {
-                    StatusMessage = $"Renamer est déjà à jour (v{GitHubUpdateService.CurrentAppVersion.ToString(3)}).";
+                    StatusMessage = $"À jour (v{GitHubUpdateService.CurrentAppVersion.ToString(3)}).";
                     return;
                 }
 
@@ -759,31 +753,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             ReleaseAssetInfo targetRelease = _availableRelease;
             var confirm = MessageBox.Show(
-                $"Une nouvelle version de Renamer est disponible : {targetRelease.TagName}\n" +
-                $"Version actuelle : v{GitHubUpdateService.CurrentAppVersion.ToString(3)}\n\n" +
-                "Télécharger et installer la mise à jour maintenant ?\n" +
-                "(Tes modèles IA locaux et tes photos ne seront pas touchés.)",
+                $"Installer la mise à jour {targetRelease.TagName} ?\n(Tes modèles IA sont conservés.)",
                 "Mise à jour Renamer",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Information);
 
             if (confirm != MessageBoxResult.Yes)
             {
-                StatusMessage = $"Mise à jour {targetRelease.TagName} prête.";
+                StatusMessage = $"MAJ {targetRelease.TagName} prête.";
                 return;
             }
 
             string? currentExe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(currentExe) || !File.Exists(currentExe))
             {
-                StatusMessage = "Impossible de localiser Renamer.exe pour le mettre à jour.";
+                StatusMessage = "Renamer.exe introuvable.";
                 return;
             }
 
             IsBusy = true;
             ProgressMax = 100;
             ProgressValue = 5;
-            StatusMessage = $"Téléchargement de Renamer {targetRelease.TagName}...";
+            StatusMessage = $"Téléchargement {targetRelease.TagName}...";
 
             string stagedUpdateExe = currentExe + ".update";
             var progress = new Progress<(int Percent, string Message)>(p =>

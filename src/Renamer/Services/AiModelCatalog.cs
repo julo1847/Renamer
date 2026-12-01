@@ -49,7 +49,7 @@ public static class AiModelCatalog
     [
         new AiModelPreset(
             Id: "qwen3-vl-2b",
-            DisplayName: "Qwen3-VL 2B • ~1,5 Go (PC standard)",
+            DisplayName: "Qwen3-VL 2B (1,5 Go)",
             ModelFile: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
             ModelUrl: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3VL-2B-Instruct-Q4_K_M.gguf",
             MmprojFile: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
@@ -57,7 +57,7 @@ public static class AiModelCatalog
             ApproxSizeMb: 1480),
         new AiModelPreset(
             Id: "smolvlm2-500m",
-            DisplayName: "SmolVLM2 500M • ~520 Mo (petit PC / sans carte graphique)",
+            DisplayName: "SmolVLM2 500M (520 Mo)",
             ModelFile: "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
             ModelUrl: "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
             MmprojFile: "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
@@ -65,7 +65,7 @@ public static class AiModelCatalog
             ApproxSizeMb: 520),
         new AiModelPreset(
             Id: "qwen3.5-4b",
-            DisplayName: "Qwen3.5 4B • ~3,4 Go (bon PC / GPU 6-8 Go VRAM)",
+            DisplayName: "Qwen3.5 4B (3,4 Go)",
             ModelFile: "Qwen3.5-4B-Q4_K_M.gguf",
             ModelUrl: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
             MmprojFile: "mmproj-Qwen3.5-4B-F16.gguf",
@@ -73,7 +73,7 @@ public static class AiModelCatalog
             ApproxSizeMb: 3410),
         new AiModelPreset(
             Id: "qwen3.5-9b",
-            DisplayName: "Qwen3.5 9B • ~6,6 Go (gros PC gamer / GPU 10-12+ Go VRAM, RTX)",
+            DisplayName: "Qwen3.5 9B (6,6 Go)",
             ModelFile: "Qwen3.5-9B-Q4_K_M.gguf",
             ModelUrl: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
             MmprojFile: "mmproj-Qwen3.5-9B-F16.gguf",
@@ -109,7 +109,7 @@ public static class AiModelCatalog
         var rec = RecommendPresetForHardware(hw);
         var tagged = Presets
             .Select(p => string.Equals(p.Id, rec.Id, StringComparison.OrdinalIgnoreCase)
-                ? p with { DisplayName = $"{p.DisplayName} ★ Recommandé pour ce PC" }
+                ? p with { DisplayName = $"{p.DisplayName} — Recommandé" }
                 : p)
             .ToList();
         var recommendedTagged = tagged.First(p => string.Equals(p.Id, rec.Id, StringComparison.OrdinalIgnoreCase));
@@ -274,8 +274,8 @@ public static class AiModelCatalog
             string zipPath = Path.Combine(targetAiDir, "llama-vulkan.zip.part");
             try
             {
-                await DownloadFileAsync(downloadClient, LlamaCppVulkanZipUrl, zipPath, "Téléchargement moteur IA (llama.cpp Vulkan 37 Mo)", progress, ct);
-                progress?.Report((95, "Extraction du moteur IA..."));
+                await DownloadFileAsync(downloadClient, LlamaCppVulkanZipUrl, zipPath, "Moteur IA", progress, ct);
+                progress?.Report((95, "Extraction IA..."));
                 using (var archive = ZipFile.OpenRead(zipPath))
                 {
                     archive.ExtractToDirectory(targetAiDir, overwriteFiles: true);
@@ -290,11 +290,11 @@ public static class AiModelCatalog
 
         string modelPath = Path.Combine(targetAiDir, preset.ModelFile);
         if (!File.Exists(modelPath))
-            await DownloadFileAsync(downloadClient, preset.ModelUrl, modelPath, $"Téléchargement modèle {preset.ModelFile}", progress, ct);
+            await DownloadFileAsync(downloadClient, preset.ModelUrl, modelPath, $"Modèle {preset.Id}", progress, ct);
 
         string mmprojPath = Path.Combine(targetAiDir, preset.MmprojFile);
         if (!File.Exists(mmprojPath))
-            await DownloadFileAsync(downloadClient, preset.MmprojUrl, mmprojPath, $"Téléchargement encodeur vision {preset.MmprojFile}", progress, ct);
+            await DownloadFileAsync(downloadClient, preset.MmprojUrl, mmprojPath, "Encodeur vision", progress, ct);
     }
 
     public static async Task DownloadFileAsync(
