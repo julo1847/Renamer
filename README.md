@@ -9,11 +9,6 @@ Dernière version dans **[Releases](https://github.com/julo1847/Renamer/releases
 - `Renamer-Setup.exe` — installateur léger avec choix/recommandation auto du modèle IA (`SmolVLM2 500M`, `Qwen3-VL 2B`, `Qwen3.5 4B`, `Qwen3.5 9B`).
 - `Renamer.exe` — exécutable autonome (`win-x64`).
 
-## Fonctions
-
-- **MAJ** : met à jour `Renamer.exe` depuis GitHub sans toucher aux modèles IA.
-- **Tout supprimer** : efface l'app, les modèles IA, les raccourcis et les caches.
-
 ## Build
 
 ```powershell
