@@ -1,0 +1,8 @@
+<!-- Directory.Build.props -->
+<!-- MSBuild / .NET 8 / Disables SourceLink git queries that reject SHA-256 objectformat -->
+<Project>
+  <PropertyGroup>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

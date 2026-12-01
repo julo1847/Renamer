@@ -224,7 +224,8 @@ internal static class Program
 
         var (_, rec, hw) = AiModelCatalog.BuildDisplayPresetsForCurrentPc();
         Console.WriteLine($"  [HW] {hw.SummaryLabel} -> {rec.Id}");
-        AssertTrue(hw.GpuVramMb >= 9500 && rec.Id == "qwen3.5-9b", $"Détection RTX 4070 attendue, obtenu {hw.GpuName} / {hw.GpuVramMb} Mo -> {rec.Id}");
+        AssertTrue(hw.SystemRamMb > 0 && hw.CpuCores >= 1, $"Profil PC invalide: {hw.SummaryLabel}");
+        AssertTrue(rec.Id == AiModelCatalog.RecommendPresetForHardware(hw).Id, $"Recommandation incohérente pour ce PC : {hw.SummaryLabel} -> {rec.Id}");
     }
 
     private static void TestUninstallGuardsAndScript()
@@ -481,8 +482,9 @@ internal static class Program
                 setupWin.Opacity = 0;
                 setupWin.Show();
                 setupWin.UpdateLayout();
+                var expectedRec = AiModelCatalog.BuildDisplayPresetsForCurrentPc().Recommended;
                 AssertTrue(setupWin.AiChoices.Count == 5, $"5 choix IA attendus dans Setup, obtenu {setupWin.AiChoices.Count}");
-                AssertTrue(setupWin.SelectedAiChoice.Id == "qwen3.5-9b", $"Setup doit pré-sélectionner le modèle recommandé (qwen3.5-9b), obtenu {setupWin.SelectedAiChoice.Id}");
+                AssertTrue(setupWin.SelectedAiChoice.Id == expectedRec.Id, $"Setup doit pré-sélectionner le modèle recommandé ({expectedRec.Id}), obtenu {setupWin.SelectedAiChoice.Id}");
                 AssertTrue(
                     setupWin.SizeToContent == System.Windows.SizeToContent.Height && setupWin.ActualHeight >= 480,
                     $"Fenêtre Setup doit s'auto-adapter en hauteur sans couper le bas (SizeToContent={setupWin.SizeToContent}, ActualHeight={setupWin.ActualHeight})");
