@@ -1,0 +1,18 @@
+<!-- tests/Renamer.Tests/Renamer.Tests.csproj -->
+<!-- MSBuild / .NET 8 Console Test Runner / Windows x64 -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Renamer\Renamer.csproj" />
+    <ProjectReference Include="..\..\src\Renamer.Setup\Renamer.Setup.csproj" Aliases="SetupAsm" />
+  </ItemGroup>
+
+</Project>

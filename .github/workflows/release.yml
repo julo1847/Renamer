@@ -1,0 +1,61 @@
+# .github/workflows/release.yml
+# GitHub Actions / Windows x64 / Build & publish Renamer.exe + Renamer-Setup.exe on tag v*
+name: Release Renamer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (ex: 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}" }
+          $clean = $raw.TrimStart('v', 'V').Split('-')[0]
+          if ($clean -notmatch '^\d+\.\d+\.\d+$') { throw "Version invalide: $raw" }
+          "version=$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Run unit & WPF tests
+        run: dotnet run --project tests\Renamer.Tests\Renamer.Tests.csproj -c Release
+
+      - name: Publish Renamer.exe & pack light Setup
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          dotnet publish src\Renamer\Renamer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$ver -o dist
+          dotnet publish src\Renamer.Setup\Renamer.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$ver -o dist\stub
+          dotnet run --project tools\PackSetup\PackSetup.csproj -c Release -- dist\stub\Renamer-Setup.exe dist\Renamer.exe --light dist\Renamer-Setup.exe
+          Remove-Item dist\stub -Recurse -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Renamer ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/Renamer.exe
+            dist/Renamer-Setup.exe

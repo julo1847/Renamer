@@ -1,0 +1,27 @@
+<!-- src/Renamer.Setup/Renamer.Setup.csproj -->
+<!-- MSBuild / .NET 8 WPF / Windows x64 / Renamer-Setup.exe -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Renamer-Setup</AssemblyName>
+    <RootNamespace>Renamer.Setup</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Renamer — Installateur</Product>
+    <Description>Installateur hors-ligne pour Renamer (application + modèles IA locaux).</Description>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Compile Include="..\Renamer\Services\AiModelCatalog.cs" Link="Services\AiModelCatalog.cs" />
+    <Compile Include="..\Renamer\Services\GitHubUpdateService.cs" Link="Services\GitHubUpdateService.cs" />
+  </ItemGroup>
+
+</Project>

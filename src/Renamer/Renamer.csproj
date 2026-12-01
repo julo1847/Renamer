@@ -1,0 +1,25 @@
+<!-- src/Renamer/Renamer.csproj -->
+<!-- MSBuild / .NET 8 WPF / Windows x64 / Renamer.exe -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Renamer</AssemblyName>
+    <RootNamespace>Renamer</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Renamer</Product>
+    <Description>Renommer un dossier de photos et vidéos avec aperçu et IA locale hors-ligne.</Description>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,7 @@
+# .gitignore
+bin/
+obj/
+dist/
+.vs/
+.ag_buf.txt
+*.user
