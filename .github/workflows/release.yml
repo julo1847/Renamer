@@ -57,7 +57,8 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: Renamer ${{ steps.ver.outputs.tag }}
-          generate_release_notes: true
+          body: corrections bugs
+          generate_release_notes: false
           files: |
             dist/Renamer.exe
             dist/Renamer-Setup.exe

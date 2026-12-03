@@ -202,6 +202,12 @@ internal static class Program
         var r4 = ai.ParseFolderAndSlugResponse("Chasse", ["Pêche", "Chasse"]);
         AssertTrue(r4.TargetFolder == "Chasse" && r4.Slug == "chasse", $"Mot unique doit mapper dossier+slug: {r4}");
 
+        var r5 = ai.ParseFolderAndSlugResponse("```\n**Pêche** | truite-riviere\n```", ["Pêche", "Chasse"]);
+        AssertTrue(r5.TargetFolder == "Pêche" && r5.Slug == "truite-riviere", $"Parse bloc markdown échoué: {r5}");
+
+        var r6 = ai.ParseFolderAndSlugResponse("Dossier : AUTRE | ciel-bleu", ["Pêche", "Chasse"]);
+        AssertTrue(r6.TargetFolder is null && r6.Slug == "ciel-bleu", $"Dossier AUTRE préfixé mal géré: {r6}");
+
         string dir = CreateTempDir();
         try
         {

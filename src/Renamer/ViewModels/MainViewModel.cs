@@ -235,7 +235,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public async Task LoadFolderAsync(string folderPath)
     {
-        if (IsBusy || !Directory.Exists(folderPath))
+        folderPath = (folderPath ?? string.Empty).Trim();
+        if (IsBusy || string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
             return;
 
         SelectedFolder = folderPath;
@@ -282,6 +283,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var ct = _scanCts.Token;
 
         IsBusy = true;
+        if (_lastManifest is not null &&
+            (string.IsNullOrWhiteSpace(_lastManifest.FolderPath) ||
+             !string.Equals(Path.GetFullPath(_lastManifest.FolderPath), Path.GetFullPath(SelectedFolder), StringComparison.OrdinalIgnoreCase)))
+        {
+            _lastManifest = null;
+            OnPropertyChanged(nameof(CanRollback));
+        }
         MediaItems.Clear();
         SelectedMediaItem = null;
         StatusMessage = "Scan...";
@@ -730,6 +738,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         CancelActiveWork();
         SelectedMediaItem = null;
         MediaItems.Clear();
+        TargetFolders.Clear();
         SelectedFolder = string.Empty;
         _uninstaller.ExecuteCompleteUninstall(_ai);
         Application.Current?.Shutdown(0);
@@ -999,6 +1008,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Options.SortIntoFolders = true;
             StatusMessage = $"Dossier(s) : {string.Join(", ", created)}.";
             RaiseCommandStates();
+        }
+        else
+        {
+            StatusMessage = "Nom de dossier invalide.";
         }
     }
 

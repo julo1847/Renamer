@@ -192,12 +192,12 @@ public sealed partial class LocalAiService : IDisposable
         else
         {
             systemPrompt = string.IsNullOrEmpty(cleanCats)
-                ? "Tu classes des photos et videos en francais par un theme ou sujet simple (1 mot, ou 2 mots courts maximum, en minuscules sans accent). Privilegie le theme ou l'activite evidente : par exemple 'peche' ou 'poisson' si quelqu'un peche ou montre un poisson, 'chasse' ou le nom de l'animal (ex: 'pigeon', 'canard', 'cerf', 'sanglier', 'chien') pour la chasse ou un animal, 'paysage', 'foret', 'riviere', 'bateau', 'repas', 'portrait', 'groupe', 'chantier'. Reponds UNIQUEMENT par 1 ou 2 mots entiers separes par un tiret. Aucune phrase, aucun article, aucune ponctuation."
-                : $"Tu classes des photos et videos en francais. Choisis en priorite le mot ou theme le plus adapte dans cette liste : {cleanCats}. Si aucun mot de la liste ne convient, reponds par 1 ou 2 mots simples en francais sans accent. Reponds UNIQUEMENT par le mot choisi (ou 2 mots separes par un tiret), sans phrase ni ponctuation.";
+                ? "Tu decris objectivement le sujet exact de n'importe quelle photo ou video (tout type de contenu : scene, objet, lieu, document, personne, animal, vehicule, nourriture, nature, ecran, etc.) en 1 ou 2 mots simples en francais, en minuscules sans accent, separes par un tiret. Sois precis sur ce qui est visible sans inventer. Reponds UNIQUEMENT par ces 1 ou 2 mots. Aucune phrase, aucun article, aucune ponctuation."
+                : $"Tu classes des photos et videos en francais. Choisis en priorite le mot ou theme le plus adapte dans cette liste : {cleanCats}. Si aucun mot de la liste ne convient, decris objectivement le sujet principal en 1 ou 2 mots simples en francais sans accent. Reponds UNIQUEMENT par ces 1 ou 2 mots separes par un tiret, sans phrase ni ponctuation.";
 
             userPrompt = string.IsNullOrEmpty(cleanCats)
-                ? "Donne uniquement le theme ou sujet principal en 1 ou 2 mots simples (ex: peche, chasse, pigeon, poisson) :"
-                : $"Classe cette image en choisissant dans ({cleanCats}) ou en 1-2 mots simples :";
+                ? "Quel est le sujet principal exact de cette image (1 ou 2 mots simples en francais) ?"
+                : $"Classe cette image en choisissant dans ({cleanCats}) ou decris-la en 1 ou 2 mots simples :";
         }
 
         var payload = new
@@ -239,10 +239,14 @@ public sealed partial class LocalAiService : IDisposable
         if (string.IsNullOrWhiteSpace(rawResponse))
             return new AiMediaClassification(string.Empty, null);
 
-        string cleaned = ThinkBlockRegex().Replace(rawResponse, " ").Trim();
-        int newlineIdx = cleaned.IndexOfAny(['\r', '\n']);
-        if (newlineIdx > 0)
-            cleaned = cleaned[..newlineIdx].Trim();
+        string cleaned = ThinkBlockRegex().Replace(rawResponse, " ")
+            .Replace("```", " ")
+            .Replace("**", " ")
+            .Trim();
+        var lines = cleaned.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        cleaned = lines.FirstOrDefault() ?? string.Empty;
+        if (string.IsNullOrEmpty(cleaned))
+            return new AiMediaClassification(string.Empty, null);
 
         string? matchedFolder = null;
         string slugSource = cleaned;
@@ -317,7 +321,11 @@ public sealed partial class LocalAiService : IDisposable
     private bool IsNeutralFolderToken(string rawOrNormalized)
     {
         string norm = _naming.SanitizeSlug(rawOrNormalized, "-", lowercase: true, stripAccents: true);
-        return norm is "autre" or "aucun" or "aucune" or "racine" or "none" or "other" or "divers";
+        if (norm is "autre" or "aucun" or "aucune" or "racine" or "none" or "other" or "divers" or "nom-dossier")
+            return true;
+
+        string? last = norm.Split('-', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        return last is "autre" or "aucun" or "aucune" or "racine" or "none" or "other" or "divers";
     }
 
     public static string ExtractContentFromChatResponse(JsonElement root)

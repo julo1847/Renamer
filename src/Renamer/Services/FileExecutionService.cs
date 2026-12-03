@@ -47,7 +47,7 @@ public sealed class FileExecutionService
                     string ext = Path.GetExtension(item.SourcePath);
                     string tmpPath = Path.Combine(dir, $".renamer_tmp_{Guid.NewGuid():N}{ext}");
 
-                    File.Move(item.SourcePath, tmpPath);
+                    MoveFileWithRetry(item.SourcePath, tmpPath);
                     staged.Add(new StagedRename(item, item.SourcePath, tmpPath, item.ProposedFullPath));
                 }
                 catch (Exception ex)
@@ -73,7 +73,7 @@ public sealed class FileExecutionService
                     if (!string.IsNullOrEmpty(targetParent))
                         Directory.CreateDirectory(targetParent);
 
-                    File.Move(entry.TempPath, entry.TargetPath);
+                    MoveFileWithRetry(entry.TempPath, entry.TargetPath);
 
                     item.SourcePath = entry.TargetPath;
                     item.OriginalFileName = Path.GetFileName(entry.TargetPath);
@@ -141,7 +141,7 @@ public sealed class FileExecutionService
                     string dir = Path.GetDirectoryName(rec.NewPath) ?? string.Empty;
                     string ext = Path.GetExtension(rec.NewPath);
                     string tmpPath = Path.Combine(dir, $".renamer_undo_{Guid.NewGuid():N}{ext}");
-                    File.Move(rec.NewPath, tmpPath);
+                    MoveFileWithRetry(rec.NewPath, tmpPath);
 
                     itemByPath.TryGetValue(Path.GetFullPath(rec.NewPath), out var matched);
                     staged.Add(new StagedRename(matched, rec.NewPath, tmpPath, rec.OldPath));
@@ -168,7 +168,7 @@ public sealed class FileExecutionService
                     if (!string.IsNullOrEmpty(origParent))
                         Directory.CreateDirectory(origParent);
 
-                    File.Move(entry.TempPath, entry.TargetPath);
+                    MoveFileWithRetry(entry.TempPath, entry.TargetPath);
                     reverted++;
 
                     if (entry.Item is not null)
@@ -188,5 +188,21 @@ public sealed class FileExecutionService
         });
 
         return (reverted, errors);
+    }
+
+    private static void MoveFileWithRetry(string sourcePath, string destinationPath)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(sourcePath, destinationPath);
+                return;
+            }
+            catch (IOException) when (attempt < 3)
+            {
+                Thread.Sleep(70);
+            }
+        }
     }
 }
