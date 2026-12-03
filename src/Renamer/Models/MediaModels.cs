@@ -84,6 +84,7 @@ public sealed class RenameOptions : ObservableObject
     private int _counterDigits = 3;
     private bool _lowercaseOnly = true;
     private bool _stripAccents = true;
+    private bool _sortIntoFolders;
 
     public RenamePatternStyle Style
     {
@@ -120,6 +121,12 @@ public sealed class RenameOptions : ObservableObject
         get => _stripAccents;
         set => SetProperty(ref _stripAccents, value);
     }
+
+    public bool SortIntoFolders
+    {
+        get => _sortIntoFolders;
+        set => SetProperty(ref _sortIntoFolders, value);
+    }
 }
 
 public sealed class MediaItem : ObservableObject
@@ -129,6 +136,7 @@ public sealed class MediaItem : ObservableObject
     private DateTime _detectedDate = DateTime.Today;
     private string _dateSource = "Fichier";
     private string _customLabel = string.Empty;
+    private string _targetFolder = string.Empty;
     private bool _isChecked = true;
     private string _proposedFileName = string.Empty;
     private string _proposedFullPath = string.Empty;
@@ -198,6 +206,12 @@ public sealed class MediaItem : ObservableObject
     {
         get => _customLabel;
         set => SetProperty(ref _customLabel, value);
+    }
+
+    public string TargetFolder
+    {
+        get => _targetFolder;
+        set => SetProperty(ref _targetFolder, value);
     }
 
     public bool IsChecked

@@ -30,6 +30,7 @@ internal static class Program
         RunTest("Styles de renommage (Date+Mot, Mot+Date, Mot+N°, Nettoyer)", TestAllRenameStyles);
         RunTest("Évite toute collision avec les fichiers non cochés du dossier", TestUntouchedCollisionAvoidance);
         RunTest("Renommage sur place 2-passes (échange de noms + casse) et Rollback", TestTwoPassSwapAndRollback);
+        RunTest("Classement auto en dossiers + création & rollback arborescence", TestAiFolderSortingAndRollback);
         RunTest("Miniatures photo réelles sans verrouillage fichier", TestThumbnailAndNonLocking);
         RunTest("Nettoyage réponses IA locale en thème court français", TestAiSlugCleaning);
         RunTest("Service désinstallation complète garde les dossiers système sûrs", TestUninstallGuardsAndScript);
@@ -176,6 +177,71 @@ internal static class Program
             var (reverted, rbErrors) = exec.RollbackBatchAsync(manifest, items).GetAwaiter().GetResult();
             AssertTrue(rbErrors.Count == 0 && reverted == 3, "Rollback incomplet");
             AssertTrue(File.ReadAllText(f1) == "payload-A" && File.ReadAllText(f3) == "payload-C", "Restauration incorrecte");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void TestAiFolderSortingAndRollback()
+    {
+        AssertTrue(NamingService.SanitizeFolderSegment("../Windows") == string.Empty, "La traversée .. doit être rejetée");
+        AssertTrue(NamingService.SanitizeFolderSegment("Pêche: Été/2025") == "Pêche Été 2025", "Nettoyage nom dossier incorrect");
+
+        using var ai = new LocalAiService();
+        var r1 = ai.ParseFolderAndSlugResponse("Pêche | carpe-riviere", ["Pêche", "Chasse", "Famille"]);
+        AssertTrue(r1.TargetFolder == "Pêche" && r1.Slug == "carpe-riviere", $"Parse pipe échoué: {r1}");
+
+        var r2 = ai.ParseFolderAndSlugResponse("peche : truite", ["Pêche", "Chasse"]);
+        AssertTrue(r2.TargetFolder == "Pêche" && r2.Slug == "truite", $"Parse sans accent échoué: {r2}");
+
+        var r3 = ai.ParseFolderAndSlugResponse("AUTRE | paysage-lac", ["Pêche", "Chasse"]);
+        AssertTrue(r3.TargetFolder is null && r3.Slug == "paysage-lac", $"AUTRE ne doit pas assigner de dossier: {r3}");
+
+        var r4 = ai.ParseFolderAndSlugResponse("Chasse", ["Pêche", "Chasse"]);
+        AssertTrue(r4.TargetFolder == "Chasse" && r4.Slug == "chasse", $"Mot unique doit mapper dossier+slug: {r4}");
+
+        string dir = CreateTempDir();
+        try
+        {
+            string f1 = Path.Combine(dir, "IMG_001.jpg");
+            string f2 = Path.Combine(dir, "IMG_002.jpg");
+            File.WriteAllText(f1, "fish-A");
+            File.WriteAllText(f2, "family-B");
+
+            string pecheDir = Path.Combine(dir, "Pêche");
+            Directory.CreateDirectory(pecheDir);
+            File.WriteAllText(Path.Combine(pecheDir, "peche_001.jpg"), "existing-peche");
+
+            var items = new List<MediaItem>
+            {
+                new() { SourcePath = f1, RootFolder = dir, OriginalFileName = "IMG_001.jpg", Extension = ".jpg", CustomLabel = "peche", TargetFolder = "Pêche" },
+                new() { SourcePath = f2, RootFolder = dir, OriginalFileName = "IMG_002.jpg", Extension = ".jpg", CustomLabel = "repas", TargetFolder = "Famille" }
+            };
+
+            var naming = new NamingService();
+            var opts = new RenameOptions { Style = RenamePatternStyle.PrefixCounter, SortIntoFolders = false };
+            naming.RecomputeInPlaceTargets(items, opts);
+            AssertTrue(Path.GetDirectoryName(items[0].ProposedFullPath) == dir, "SortIntoFolders=false doit garder les fichiers à la racine");
+
+            opts.SortIntoFolders = true;
+            naming.RecomputeInPlaceTargets(items, opts);
+            AssertTrue(Path.GetFullPath(items[0].ProposedFullPath) == Path.GetFullPath(Path.Combine(pecheDir, "peche_002.jpg")), $"Collision dossier existant non évitée: {items[0].ProposedFullPath}");
+            AssertTrue(Path.GetFullPath(items[1].ProposedFullPath) == Path.GetFullPath(Path.Combine(dir, "Famille", "repas_001.jpg")), $"Sous-dossier cible incorrect: {items[1].ProposedFullPath}");
+            AssertTrue(items[0].Status == MediaItemStatus.Ready && items[1].Status == MediaItemStatus.Ready, "Statut Ready attendu pour déplacement");
+
+            var exec = new FileExecutionService();
+            var (manifest, errors) = exec.RenameInPlaceAsync(items, dir).GetAwaiter().GetResult();
+            AssertTrue(errors.Count == 0 && manifest.Records.Count == 2, $"Erreurs exécution: {errors.Count}");
+            AssertTrue(!File.Exists(f1) && !File.Exists(f2), "Anciens fichiers racine encore présents");
+            AssertTrue(File.ReadAllText(Path.Combine(pecheDir, "peche_002.jpg")) == "fish-A", "Déplacement Pêche échoué");
+            AssertTrue(File.ReadAllText(Path.Combine(dir, "Famille", "repas_001.jpg")) == "family-B", "Déplacement Famille échoué");
+            AssertTrue(File.ReadAllText(Path.Combine(pecheDir, "peche_001.jpg")) == "existing-peche", "Fichier préexistant écrasé");
+
+            var (reverted, rbErrors) = exec.RollbackBatchAsync(manifest, items).GetAwaiter().GetResult();
+            AssertTrue(rbErrors.Count == 0 && reverted == 2, "Rollback inter-dossiers incomplet");
+            AssertTrue(File.ReadAllText(f1) == "fish-A" && File.ReadAllText(f2) == "family-B", "Restauration racine incorrecte");
         }
         finally
         {
@@ -487,6 +553,10 @@ internal static class Program
 
             AssertTrue(vm.MediaItems.Count == 1 && vm.ReadyCount == 1, "Media scan UI incorrect");
             AssertTrue(vm.IsIdle, "IsIdle doit être vrai au repos");
+            vm.NewFolderName = "Pêche, Famille";
+            vm.CreateSubfolderCommand.Execute(null);
+            AssertTrue(vm.Options.SortIntoFolders, "SortIntoFolders doit s'activer à la création d'un dossier");
+            AssertTrue(vm.TargetFolders.Count == 2 && Directory.Exists(Path.Combine(dir, "Pêche")) && Directory.Exists(Path.Combine(dir, "Famille")), "Sous-dossiers UI non créés");
             AssertTrue(win.Title.Contains("Renamer", StringComparison.Ordinal), $"Titre incorrect: {win.Title}");
             AssertTrue(vm.UpdateButtonLabel.Contains("MAJ", StringComparison.Ordinal), $"Bouton MAJ attendu: {vm.UpdateButtonLabel}");
             AssertTrue(captured is null, $"Exception UI détectée : {captured?.Message}");
@@ -544,6 +614,10 @@ internal static class Program
         string slug = ai.DescribeMediaAsSlugAsync(item, null, CancellationToken.None).GetAwaiter().GetResult();
         Console.WriteLine($"  [AI Output] slug='{slug}'");
         AssertTrue(!string.IsNullOrWhiteSpace(slug), "Slug vide");
+
+        var routed = ai.ClassifyAndDescribeMediaAsync(item, ["Pêche", "Famille", "Chasse"], null, CancellationToken.None).GetAwaiter().GetResult();
+        Console.WriteLine($"  [AI Routed] folder='{routed.TargetFolder ?? "(racine)"}', slug='{routed.Slug}'");
+        AssertTrue(!string.IsNullOrWhiteSpace(routed.Slug), "Slug routé vide");
 
         ai.StopServer();
         AssertTrue(System.Diagnostics.Process.GetProcessesByName("llama-server").Length == 0, "llama-server.exe toujours actif");

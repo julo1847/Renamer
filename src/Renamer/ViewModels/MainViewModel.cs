@@ -28,6 +28,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private RenameStyleOption _selectedStyleOption;
     private AiModelPreset _selectedAiPreset;
     private string _aiCategoriesHint = string.Empty;
+    private string _newFolderName = string.Empty;
     private MediaItem? _selectedMediaItem;
     private bool _isBusy;
     private int _progressValue;
@@ -78,10 +79,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         NextItemCommand = new RelayCommand(() => StepSelection(1), () => MediaItems.Count > 0);
         CheckOrApplyUpdateCommand = new RelayCommand(async () => await CheckOrApplyUpdateAsync(), () => !IsBusy);
         UninstallCompletelyCommand = new RelayCommand(UninstallCompletely, () => !IsBusy);
+        CreateSubfolderCommand = new RelayCommand(CreateSubfolder, () => !IsBusy && Directory.Exists(SelectedFolder) && !string.IsNullOrWhiteSpace(NewFolderName));
+        RemoveTargetFolderCommand = new RelayCommand(p => RemoveTargetFolder(p as string), p => !IsBusy && p is string s && !string.IsNullOrEmpty(s));
     }
 
     public RenameOptions Options { get; } = new();
     public ObservableCollection<MediaItem> MediaItems { get; } = [];
+    public ObservableCollection<string> TargetFolders { get; } = [];
     public IReadOnlyList<RenameStyleOption> StyleOptions { get; }
     public IReadOnlyList<AiModelPreset> AiPresets => _aiPresets;
     public IReadOnlyList<string> SeparatorOptions { get; } = ["_", "-"];
@@ -97,6 +101,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         get => _aiCategoriesHint;
         set => SetProperty(ref _aiCategoriesHint, value);
+    }
+
+    public string NewFolderName
+    {
+        get => _newFolderName;
+        set
+        {
+            if (SetProperty(ref _newFolderName, value))
+                CreateSubfolderCommand.RaiseCanExecuteChanged();
+        }
     }
 
     public string SelectedFolder
@@ -216,6 +230,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand NextItemCommand { get; }
     public RelayCommand CheckOrApplyUpdateCommand { get; }
     public RelayCommand UninstallCompletelyCommand { get; }
+    public RelayCommand CreateSubfolderCommand { get; }
+    public RelayCommand RemoveTargetFolderCommand { get; }
 
     public async Task LoadFolderAsync(string folderPath)
     {
@@ -269,6 +285,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MediaItems.Clear();
         SelectedMediaItem = null;
         StatusMessage = "Scan...";
+        RefreshTargetFoldersFromDisk();
 
         try
         {
@@ -410,7 +427,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (_suppressRecompute) return;
             if (e.PropertyName is nameof(MediaItem.IsChecked) or
                 nameof(MediaItem.DetectedDate) or
-                nameof(MediaItem.CustomLabel))
+                nameof(MediaItem.CustomLabel) or
+                nameof(MediaItem.TargetFolder))
             {
                 RecomputeAllTargets();
             }
@@ -469,6 +487,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ProgressMax = Math.Max(1, ReadyCount * 2);
         ProgressValue = 0;
 
+        _suppressRecompute = true;
         try
         {
             var progress = new Progress<(int Done, int Total, string CurrentName)>(p =>
@@ -503,6 +522,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            _suppressRecompute = false;
             RunOnUi(() =>
             {
                 IsBusy = false;
@@ -520,6 +540,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         IsBusy = true;
         BeforeFileMutation?.Invoke();
+        _suppressRecompute = true;
         try
         {
             var (reverted, errors) = await _executor.RollbackBatchAsync(_lastManifest, MediaItems);
@@ -541,6 +562,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            _suppressRecompute = false;
             RunOnUi(() =>
             {
                 IsBusy = false;
@@ -602,6 +624,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     Options.Prefix = string.Empty;
             });
 
+            IReadOnlyList<string>? foldersForAi = Options.SortIntoFolders && TargetFolders.Count > 0
+                ? TargetFolders.ToList()
+                : null;
+
             int done = 0;
             int updated = 0;
             int itemErrors = 0;
@@ -621,13 +647,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 try
                 {
-                    string slug = await _ai.DescribeMediaAsSlugAsync(item, AiCategoriesHint, ct);
-                    if (!string.IsNullOrEmpty(slug))
+                    var result = await _ai.ClassifyAndDescribeMediaAsync(item, foldersForAi, AiCategoriesHint, ct);
+                    bool changed = !string.IsNullOrEmpty(result.Slug) || foldersForAi is not null;
+                    if (changed)
                     {
-                        updated++;
+                        if (!string.IsNullOrEmpty(result.Slug) || !string.IsNullOrEmpty(result.TargetFolder))
+                            updated++;
+
                         RunOnUi(() =>
                         {
-                            item.CustomLabel = slug;
+                            _suppressRecompute = true;
+                            try
+                            {
+                                if (!string.IsNullOrEmpty(result.Slug))
+                                    item.CustomLabel = result.Slug;
+                                if (foldersForAi is not null)
+                                    item.TargetFolder = result.TargetFolder ?? string.Empty;
+                            }
+                            finally
+                            {
+                                _suppressRecompute = false;
+                            }
+                            RecomputeAllTargets();
                             SelectedMediaItem = item;
                         });
                     }
@@ -899,6 +940,79 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         NextItemCommand.RaiseCanExecuteChanged();
         CheckOrApplyUpdateCommand.RaiseCanExecuteChanged();
         UninstallCompletelyCommand.RaiseCanExecuteChanged();
+        CreateSubfolderCommand.RaiseCanExecuteChanged();
+        RemoveTargetFolderCommand.RaiseCanExecuteChanged();
+    }
+
+    public void RefreshTargetFoldersFromDisk()
+    {
+        TargetFolders.Clear();
+        if (string.IsNullOrWhiteSpace(SelectedFolder) || !Directory.Exists(SelectedFolder))
+            return;
+
+        try
+        {
+            var dirs = Directory.EnumerateDirectories(SelectedFolder)
+                .Select(d => new DirectoryInfo(d))
+                .Where(di => (di.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
+                .Select(di => di.Name)
+                .Where(n => !n.StartsWith('.') && !n.Equals("ai", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string name in dirs)
+                TargetFolders.Add(name);
+        }
+        catch
+        {
+            // Ignore unreadable folders.
+        }
+    }
+
+    public void CreateSubfolder()
+    {
+        if (IsBusy || string.IsNullOrWhiteSpace(SelectedFolder) || !Directory.Exists(SelectedFolder) || string.IsNullOrWhiteSpace(NewFolderName))
+            return;
+
+        var parts = NewFolderName.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries);
+        var created = new List<string>();
+
+        foreach (string raw in parts)
+        {
+            string clean = NamingService.SanitizeFolderSegment(raw);
+            if (string.IsNullOrEmpty(clean))
+                continue;
+
+            string fullTarget = Path.GetFullPath(Path.Combine(SelectedFolder, clean));
+            string rootFull = Path.GetFullPath(SelectedFolder).TrimEnd('\\', '/') + '\\';
+            if (!fullTarget.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            Directory.CreateDirectory(fullTarget);
+            if (!TargetFolders.Any(f => string.Equals(f, clean, StringComparison.OrdinalIgnoreCase)))
+                TargetFolders.Add(clean);
+            created.Add(clean);
+        }
+
+        if (created.Count > 0)
+        {
+            NewFolderName = string.Empty;
+            Options.SortIntoFolders = true;
+            StatusMessage = $"Dossier(s) : {string.Join(", ", created)}.";
+            RaiseCommandStates();
+        }
+    }
+
+    private void RemoveTargetFolder(string? folderName)
+    {
+        if (string.IsNullOrEmpty(folderName))
+            return;
+
+        string? existing = TargetFolders.FirstOrDefault(f => string.Equals(f, folderName, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            TargetFolders.Remove(existing);
+            RaiseCommandStates();
+        }
     }
 
     public void Dispose()

@@ -145,6 +145,74 @@ public sealed partial class NamingService
         }
     }
 
+    public static string SanitizeFolderSegment(string? rawFolderName)
+    {
+        if (string.IsNullOrWhiteSpace(rawFolderName))
+            return string.Empty;
+
+        string trimmed = rawFolderName.Trim().Trim('\\', '/');
+        if (trimmed is "." or ".." ||
+            string.IsNullOrWhiteSpace(trimmed) ||
+            trimmed.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).Any(s => s.Trim() is "." or ".."))
+        {
+            return string.Empty;
+        }
+
+        char[] invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(trimmed.Length);
+        bool prevSpace = false;
+
+        foreach (char ch in trimmed)
+        {
+            if (ch == '\\' || ch == '/' || ch == ':' || Array.IndexOf(invalid, ch) >= 0)
+            {
+                if (!prevSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            else if (char.IsWhiteSpace(ch))
+            {
+                if (!prevSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            else
+            {
+                sb.Append(ch);
+                prevSpace = false;
+            }
+        }
+
+        string clean = sb.ToString().Trim().Trim('.');
+        if (clean is "." or ".." || clean.Length == 0)
+            return string.Empty;
+
+        return clean.Length > 60 ? clean[..60].Trim() : clean;
+    }
+
+    public static string ResolveTargetDirectory(MediaItem item, RenameOptions options)
+    {
+        if (options.SortIntoFolders &&
+            !string.IsNullOrWhiteSpace(item.RootFolder) &&
+            !string.IsNullOrWhiteSpace(item.TargetFolder))
+        {
+            string cleanFolder = SanitizeFolderSegment(item.TargetFolder);
+            if (!string.IsNullOrEmpty(cleanFolder))
+            {
+                string rootFull = Path.GetFullPath(item.RootFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string candidate = Path.GetFullPath(Path.Combine(rootFull, cleanFolder));
+                if (candidate.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+        }
+
+        return item.DirectoryPath;
+    }
+
     public void RecomputeInPlaceTargets(IList<MediaItem> items, RenameOptions options)
     {
         var checkedSourceSet = new HashSet<string>(
@@ -152,8 +220,14 @@ public sealed partial class NamingService
                  .Select(i => Path.GetFullPath(i.SourcePath)),
             StringComparer.OrdinalIgnoreCase);
 
+        var dirsToInspect = items
+            .Select(i => i.DirectoryPath)
+            .Concat(items.Select(i => ResolveTargetDirectory(i, options)))
+            .Where(d => !string.IsNullOrWhiteSpace(d) && Directory.Exists(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
         var reservedOnDisk = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string dir in items.Select(i => i.DirectoryPath).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string dir in dirsToInspect)
         {
             try
             {
@@ -187,7 +261,7 @@ public sealed partial class NamingService
                 continue;
             }
 
-            string dir = item.DirectoryPath;
+            string dir = ResolveTargetDirectory(item, options);
             string ext = string.IsNullOrWhiteSpace(item.Extension) ? ".dat" : item.Extension.ToLowerInvariant();
             if (!ext.StartsWith('.')) ext = "." + ext;
 
@@ -238,7 +312,11 @@ public sealed partial class NamingService
                 item.ProposedFullPath = candidateFull;
             }
 
-            if (string.Equals(item.OriginalFileName, item.ProposedFileName, StringComparison.Ordinal))
+            bool unchanged = string.IsNullOrWhiteSpace(item.SourcePath) || string.IsNullOrWhiteSpace(item.ProposedFullPath)
+                ? string.Equals(item.OriginalFileName, item.ProposedFileName, StringComparison.Ordinal)
+                : string.Equals(Path.GetFullPath(item.SourcePath), Path.GetFullPath(item.ProposedFullPath), StringComparison.Ordinal);
+
+            if (unchanged)
             {
                 item.Status = MediaItemStatus.Unchanged;
                 item.StatusDetail = "Déjà conforme";

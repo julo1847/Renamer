@@ -69,10 +69,15 @@ public sealed class FileExecutionService
                     if (File.Exists(entry.TargetPath))
                         throw new IOException($"Un fichier existe déjà : {Path.GetFileName(entry.TargetPath)}");
 
+                    string? targetParent = Path.GetDirectoryName(entry.TargetPath);
+                    if (!string.IsNullOrEmpty(targetParent))
+                        Directory.CreateDirectory(targetParent);
+
                     File.Move(entry.TempPath, entry.TargetPath);
 
                     item.SourcePath = entry.TargetPath;
                     item.OriginalFileName = Path.GetFileName(entry.TargetPath);
+                    item.TargetFolder = item.RelativeSubFolder == "." ? string.Empty : item.RelativeSubFolder;
                     item.Status = MediaItemStatus.Executed;
                     item.StatusDetail = "Renommé ✓";
 
@@ -159,6 +164,10 @@ public sealed class FileExecutionService
                         continue;
                     }
 
+                    string? origParent = Path.GetDirectoryName(entry.TargetPath);
+                    if (!string.IsNullOrEmpty(origParent))
+                        Directory.CreateDirectory(origParent);
+
                     File.Move(entry.TempPath, entry.TargetPath);
                     reverted++;
 
@@ -166,6 +175,7 @@ public sealed class FileExecutionService
                     {
                         entry.Item.SourcePath = entry.TargetPath;
                         entry.Item.OriginalFileName = Path.GetFileName(entry.TargetPath);
+                        entry.Item.TargetFolder = entry.Item.RelativeSubFolder == "." ? string.Empty : entry.Item.RelativeSubFolder;
                         entry.Item.Status = MediaItemStatus.RolledBack;
                         entry.Item.StatusDetail = "Annulé";
                     }

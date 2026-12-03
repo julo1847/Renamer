@@ -10,7 +10,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>Renamer</AssemblyName>
     <RootNamespace>Renamer</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Product>Renamer</Product>
     <Description>Renommer un dossier de photos et vidéos avec aperçu et IA locale hors-ligne.</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

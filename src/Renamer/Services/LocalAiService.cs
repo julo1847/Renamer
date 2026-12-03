@@ -17,6 +17,8 @@ using Renamer.Models;
 
 namespace Renamer.Services;
 
+public sealed record AiMediaClassification(string Slug, string? TargetFolder);
+
 public sealed partial class LocalAiService : IDisposable
 {
     public const string LlamaCppVulkanZipUrl = AiModelCatalog.LlamaCppVulkanZipUrl;
@@ -36,7 +38,10 @@ public sealed partial class LocalAiService : IDisposable
         "qui", "est", "sont", "photo", "image", "video", "capture", "vue"
     };
 
-    private readonly HttpClient _inferenceClient = new() { Timeout = TimeSpan.FromSeconds(120) };
+    private readonly HttpClient _inferenceClient = new(new HttpClientHandler { UseProxy = false })
+    {
+        Timeout = TimeSpan.FromSeconds(120)
+    };
     private readonly HttpClient _downloadClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly NamingService _naming = new();
     private readonly ShellThumbnailService _thumbnails = new();
@@ -148,22 +153,52 @@ public sealed partial class LocalAiService : IDisposable
         MediaItem item,
         string? preferredCategories,
         CancellationToken ct)
+        => (await ClassifyAndDescribeMediaAsync(item, null, preferredCategories, ct)).Slug;
+
+    public async Task<AiMediaClassification> ClassifyAndDescribeMediaAsync(
+        MediaItem item,
+        IReadOnlyList<string>? targetFolders,
+        string? preferredCategories,
+        CancellationToken ct)
     {
         if (_serverProcess is null || _serverProcess.HasExited || _activePort <= 0)
             throw new InvalidOperationException("Le serveur IA local n'est pas actif.");
 
         string? base64Jpeg = await Task.Run(() => EncodeMediaToBase64Jpeg(item), ct);
         if (string.IsNullOrEmpty(base64Jpeg))
-            return string.Empty;
+            return new AiMediaClassification(string.Empty, null);
+
+        var folders = targetFolders?
+            .Where(f => !string.IsNullOrWhiteSpace(f))
+            .Select(f => f.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
 
         string cleanCats = (preferredCategories ?? string.Empty).Trim();
-        string systemPrompt = string.IsNullOrEmpty(cleanCats)
-            ? "Tu classes des photos et videos en francais par un theme ou sujet simple (1 mot, ou 2 mots courts maximum, en minuscules sans accent). Privilegie le theme ou l'activite evidente : par exemple 'peche' ou 'poisson' si quelqu'un peche ou montre un poisson, 'chasse' ou le nom de l'animal (ex: 'pigeon', 'canard', 'cerf', 'sanglier', 'chien') pour la chasse ou un animal, 'paysage', 'foret', 'riviere', 'bateau', 'repas', 'portrait', 'groupe', 'chantier'. Reponds UNIQUEMENT par 1 ou 2 mots entiers separes par un tiret. Aucune phrase, aucun article, aucune ponctuation."
-            : $"Tu classes des photos et videos en francais. Choisis en priorite le mot ou theme le plus adapte dans cette liste : {cleanCats}. Si aucun mot de la liste ne convient, reponds par 1 ou 2 mots simples en francais sans accent. Reponds UNIQUEMENT par le mot choisi (ou 2 mots separes par un tiret), sans phrase ni ponctuation.";
+        string systemPrompt;
+        string userPrompt;
 
-        string userPrompt = string.IsNullOrEmpty(cleanCats)
-            ? "Donne uniquement le theme ou sujet principal en 1 ou 2 mots simples (ex: peche, chasse, pigeon, poisson) :"
-            : $"Classe cette image en choisissant dans ({cleanCats}) ou en 1-2 mots simples :";
+        if (folders.Count > 0)
+        {
+            string folderList = string.Join(" | ", folders);
+            string hintExtra = string.IsNullOrEmpty(cleanCats) ? string.Empty : $" Mots utiles : {cleanCats}.";
+            systemPrompt =
+                $"Tu classes des photos et videos dans une liste exacte de dossiers : [{folderList}].{hintExtra} " +
+                "Choisis le dossier qui correspond le mieux au sujet principal, ou ecris AUTRE si aucun dossier de la liste ne convient. " +
+                "Ajoute ensuite un theme court (1 ou 2 mots en francais sans accent separes par un tiret). " +
+                "Reponds UNIQUEMENT sous la forme : NOM_DOSSIER | theme-court (exemple : " + folders[0] + " | sujet). Aucune phrase.";
+            userPrompt = $"Classe dans [{folderList}] ou AUTRE. Format exact : DOSSIER | theme-court";
+        }
+        else
+        {
+            systemPrompt = string.IsNullOrEmpty(cleanCats)
+                ? "Tu classes des photos et videos en francais par un theme ou sujet simple (1 mot, ou 2 mots courts maximum, en minuscules sans accent). Privilegie le theme ou l'activite evidente : par exemple 'peche' ou 'poisson' si quelqu'un peche ou montre un poisson, 'chasse' ou le nom de l'animal (ex: 'pigeon', 'canard', 'cerf', 'sanglier', 'chien') pour la chasse ou un animal, 'paysage', 'foret', 'riviere', 'bateau', 'repas', 'portrait', 'groupe', 'chantier'. Reponds UNIQUEMENT par 1 ou 2 mots entiers separes par un tiret. Aucune phrase, aucun article, aucune ponctuation."
+                : $"Tu classes des photos et videos en francais. Choisis en priorite le mot ou theme le plus adapte dans cette liste : {cleanCats}. Si aucun mot de la liste ne convient, reponds par 1 ou 2 mots simples en francais sans accent. Reponds UNIQUEMENT par le mot choisi (ou 2 mots separes par un tiret), sans phrase ni ponctuation.";
+
+            userPrompt = string.IsNullOrEmpty(cleanCats)
+                ? "Donne uniquement le theme ou sujet principal en 1 ou 2 mots simples (ex: peche, chasse, pigeon, poisson) :"
+                : $"Classe cette image en choisissant dans ({cleanCats}) ou en 1-2 mots simples :";
+        }
 
         var payload = new
         {
@@ -193,7 +228,96 @@ public sealed partial class LocalAiService : IDisposable
         using var doc = await JsonDocument.ParseAsync(respStream, cancellationToken: ct);
         string raw = ExtractContentFromChatResponse(doc.RootElement);
 
-        return CleanAiResponseToSlug(raw);
+        if (folders.Count > 0)
+            return ParseFolderAndSlugResponse(raw, folders);
+
+        return new AiMediaClassification(CleanAiResponseToSlug(raw), null);
+    }
+
+    public AiMediaClassification ParseFolderAndSlugResponse(string rawResponse, IReadOnlyList<string> allowedFolders)
+    {
+        if (string.IsNullOrWhiteSpace(rawResponse))
+            return new AiMediaClassification(string.Empty, null);
+
+        string cleaned = ThinkBlockRegex().Replace(rawResponse, " ").Trim();
+        int newlineIdx = cleaned.IndexOfAny(['\r', '\n']);
+        if (newlineIdx > 0)
+            cleaned = cleaned[..newlineIdx].Trim();
+
+        string? matchedFolder = null;
+        string slugSource = cleaned;
+
+        int pipeIdx = cleaned.IndexOf('|');
+        if (pipeIdx >= 0)
+        {
+            string left = cleaned[..pipeIdx].Trim();
+            string right = cleaned[(pipeIdx + 1)..].Trim();
+            matchedFolder = ResolveMatchingFolder(left, allowedFolders);
+            slugSource = string.IsNullOrWhiteSpace(right) ? left : right;
+        }
+        else
+        {
+            int colonIdx = cleaned.IndexOf(':');
+            if (colonIdx > 0 && colonIdx < cleaned.Length - 1)
+            {
+                string left = cleaned[..colonIdx].Trim();
+                string right = cleaned[(colonIdx + 1)..].Trim();
+                string? folderFromLeft = ResolveMatchingFolder(left, allowedFolders);
+                if (folderFromLeft is not null || IsNeutralFolderToken(left))
+                {
+                    matchedFolder = folderFromLeft;
+                    slugSource = right;
+                }
+            }
+
+            if (matchedFolder is null)
+            {
+                matchedFolder = ResolveMatchingFolder(cleaned, allowedFolders);
+            }
+        }
+
+        string slug = CleanAiResponseToSlug(slugSource);
+        if (string.IsNullOrEmpty(slug) && matchedFolder is not null)
+            slug = _naming.SanitizeSlug(matchedFolder, "-", lowercase: true, stripAccents: true);
+
+        return new AiMediaClassification(slug, matchedFolder);
+    }
+
+    private string? ResolveMatchingFolder(string candidate, IReadOnlyList<string> allowedFolders)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) || allowedFolders.Count == 0)
+            return null;
+
+        string normCandidate = _naming.SanitizeSlug(candidate.Replace("```", " ").Replace("\"", " "), "-", lowercase: true, stripAccents: true);
+        if (string.IsNullOrEmpty(normCandidate) || IsNeutralFolderToken(normCandidate))
+            return null;
+
+        var normalizedMap = allowedFolders
+            .Select(f => (Original: f, Norm: _naming.SanitizeSlug(f, "-", lowercase: true, stripAccents: true)))
+            .Where(x => !string.IsNullOrEmpty(x.Norm))
+            .ToList();
+
+        var exact = normalizedMap.FirstOrDefault(x => string.Equals(x.Norm, normCandidate, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(exact.Original))
+            return exact.Original;
+
+        string wrappedCandidate = $"-{normCandidate}-";
+        var contained = normalizedMap
+            .OrderByDescending(x => x.Norm.Length)
+            .FirstOrDefault(x => wrappedCandidate.Contains($"-{x.Norm}-", StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(contained.Original))
+            return contained.Original;
+
+        var prefixMatch = normalizedMap
+            .OrderByDescending(x => x.Norm.Length)
+            .FirstOrDefault(x => x.Norm.Contains(normCandidate, StringComparison.OrdinalIgnoreCase) && normCandidate.Length >= 3);
+        return string.IsNullOrEmpty(prefixMatch.Original) ? null : prefixMatch.Original;
+    }
+
+    private bool IsNeutralFolderToken(string rawOrNormalized)
+    {
+        string norm = _naming.SanitizeSlug(rawOrNormalized, "-", lowercase: true, stripAccents: true);
+        return norm is "autre" or "aucun" or "aucune" or "racine" or "none" or "other" or "divers";
     }
 
     public static string ExtractContentFromChatResponse(JsonElement root)

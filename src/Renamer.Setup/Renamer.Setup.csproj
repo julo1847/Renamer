@@ -10,7 +10,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>Renamer-Setup</AssemblyName>
     <RootNamespace>Renamer.Setup</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Product>Renamer — Installateur</Product>
     <Description>Installateur hors-ligne pour Renamer (application + modèles IA locaux).</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

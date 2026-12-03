@@ -83,6 +83,8 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="8" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="8" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0">
@@ -147,6 +149,81 @@
                         <Button Content="Aucun" Command="{Binding UnselectAllCommand}" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="12" />
                     </StackPanel>
                 </Grid>
+
+                <!-- Create & manage AI sorting subfolders -->
+                <Grid Grid.Row="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox Grid.Column="0"
+                              Content="Ranger dans dossiers"
+                              IsChecked="{Binding Options.SortIntoFolders}"
+                              VerticalAlignment="Center"
+                              Margin="0,0,12,0"
+                              ToolTip="L'IA classe chaque fichier dans un des dossiers ci-contre" />
+
+                    <TextBox Grid.Column="1"
+                             Text="{Binding NewFolderName, UpdateSourceTrigger=PropertyChanged}"
+                             Width="185"
+                             FontSize="12"
+                             VerticalAlignment="Center"
+                             ToolTip="Nom du dossier à créer (ou plusieurs séparés par des virgules)">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Return" Command="{Binding CreateSubfolderCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+
+                    <Button Grid.Column="2"
+                            Content="+ Dossier"
+                            Command="{Binding CreateSubfolderCommand}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="10,4"
+                            FontSize="12"
+                            Margin="6,0,12,0"
+                            VerticalAlignment="Center" />
+
+                    <ScrollViewer Grid.Column="3"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  VerticalAlignment="Center">
+                        <ItemsControl ItemsSource="{Binding TargetFolders}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource ThemeGreenTint}"
+                                            BorderBrush="{StaticResource ThemeGreen}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="8,2"
+                                            Margin="0,0,6,0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding}" FontSize="11.5" FontWeight="SemiBold" Foreground="#4A6114" VerticalAlignment="Center" />
+                                            <Button Content="×"
+                                                    Command="{Binding DataContext.RemoveTargetFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Foreground="#5E6454"
+                                                    FontWeight="Bold"
+                                                    FontSize="12"
+                                                    Padding="5,0,0,0"
+                                                    Cursor="Hand"
+                                                    ToolTip="Retirer de la liste IA (garde le dossier sur disque)" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </Border>
 
@@ -189,8 +266,9 @@
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="Nom actuel" Binding="{Binding OriginalFileName, Mode=OneWay}" IsReadOnly="True" Width="1.1*" />
                         <DataGridTextColumn Header="Date" Binding="{Binding DetectedDate, StringFormat=yyyy-MM-dd, UpdateSourceTrigger=LostFocus}" Width="90" />
-                        <DataGridTextColumn Header="Note" Binding="{Binding CustomLabel, UpdateSourceTrigger=PropertyChanged}" Width="1*" />
-                        <DataGridTextColumn Header="Nouveau nom" Binding="{Binding ProposedFileName, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontWeight="SemiBold" Width="1.45*" />
+                        <DataGridTextColumn Header="Note" Binding="{Binding CustomLabel, UpdateSourceTrigger=PropertyChanged}" Width="0.9*" />
+                        <DataGridTextColumn Header="Dossier" Binding="{Binding TargetFolder, UpdateSourceTrigger=PropertyChanged}" Width="0.75*" />
+                        <DataGridTextColumn Header="Nouveau nom" Binding="{Binding ProposedFileName, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontWeight="SemiBold" Width="1.35*" />
                         <DataGridTemplateColumn Header="Statut" Width="92">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -252,8 +330,21 @@
                                     <Run Text="{Binding SelectedMediaItem.DetectedDate, StringFormat=yyyy-MM-dd, Mode=OneWay}" />
                                 </TextBlock>
 
-                                <TextBlock Text="Note" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,3" />
-                                <TextBox Text="{Binding SelectedMediaItem.CustomLabel, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsBusy}" Margin="0,0,0,10" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Note" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,3" />
+                                        <TextBox Text="{Binding SelectedMediaItem.CustomLabel, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsBusy}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Dossier" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,3" />
+                                        <TextBox Text="{Binding SelectedMediaItem.TargetFolder, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsBusy}" />
+                                    </StackPanel>
+                                </Grid>
 
                                 <Border Background="#EDF2DF" BorderBrush="{StaticResource ThemeGreen}" BorderThickness="1" CornerRadius="6" Padding="8">
                                     <StackPanel>
